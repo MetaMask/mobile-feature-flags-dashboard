@@ -1,13 +1,11 @@
 import { NextResponse } from 'next/server';
 
 import {
-  getFullyRolledOutTimestamps,
-  isDatabaseConfigured,
-  recordNewFullyRolledOutFlags,
-} from '@/lib/db/fullyRolledOut';
+  fetchLaunchDarklyMetadata,
+  isLaunchDarklyConfigured,
+} from '@/lib/launchDarkly';
 import {
   buildFlagsUrl,
-  collectFullyRolledOutKeys,
   FLAG_CLIENTS,
   FLAG_DISTRIBUTION,
   FLAG_ENVIRONMENTS,
@@ -97,20 +95,27 @@ async function fetchContextFlags(
 }
 
 async function buildFlagsResponse(results: ContextFlagsResult[]) {
-  const fullyRolledOutKeys = collectFullyRolledOutKeys(results);
+  let metadata = {};
+  let metadataError: string | undefined;
 
-  if (isDatabaseConfigured()) {
-    await recordNewFullyRolledOutFlags(fullyRolledOutKeys);
+  if (isLaunchDarklyConfigured()) {
+    try {
+      metadata = await fetchLaunchDarklyMetadata();
+    } catch (error) {
+      metadataError =
+        error instanceof Error
+          ? error.message
+          : 'Failed to fetch LaunchDarkly metadata';
+    }
   }
-
-  const fullyRolledOut = await getFullyRolledOutTimestamps();
 
   return {
     contexts: results,
     fetchedAt: new Date().toISOString(),
     distribution: FLAG_DISTRIBUTION,
-    fullyRolledOut,
-    rolloutTrackingEnabled: isDatabaseConfigured(),
+    metadata,
+    metadataEnabled: isLaunchDarklyConfigured(),
+    metadataError,
   };
 }
 

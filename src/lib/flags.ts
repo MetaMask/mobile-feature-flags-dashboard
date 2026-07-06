@@ -6,12 +6,10 @@ import type {
   FlagContext,
   FlagEnvironment,
   FlagGroup,
+  FlagMetadataStorage,
   FlagValue,
   FlagVariant,
-  FullyRolledOutStorage,
-  GroupedFlag,
   RawFlagEntry,
-  ThresholdVariant,
 } from './types';
 
 export const FLAGS_API_URL =
@@ -27,7 +25,7 @@ export const DEFAULT_FLAGS_PARAMS = {
   environment: 'prod',
 } as const;
 
-export const FULLY_ROLLED_OUT_DAYS_THRESHOLD = 180;
+export const STALE_DAYS_THRESHOLD = 180;
 
 export function buildFlagsUrl(
   params: Record<string, string> = DEFAULT_FLAGS_PARAMS,
@@ -54,13 +52,6 @@ export function parseContextKey(contextKey: ContextKey): FlagContext {
     environment,
     distribution: FLAG_DISTRIBUTION,
   };
-}
-
-export function buildFullyRolledOutKey(
-  contextKey: string,
-  flagName: string,
-): string {
-  return `${contextKey}/${flagName}`;
 }
 
 export function getAllContexts(
@@ -105,24 +96,6 @@ export function isBooleanFlag(value: FlagValue): boolean {
 
 export function isConfigFlag(value: FlagValue): boolean {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
-}
-
-export function isThresholdVariant(value: unknown): value is ThresholdVariant {
-  return typeof value === 'object' && value !== null && 'scope' in value;
-}
-
-export function isFullyRolledOutThresholdFlag(value: FlagValue): boolean {
-  if (!Array.isArray(value) || value.length === 0) {
-    return false;
-  }
-
-  return value.every((item) => {
-    if (!isThresholdVariant(item)) {
-      return false;
-    }
-
-    return item.scope?.value === 1;
-  });
 }
 
 export function getFlagGroup(value: FlagValue): FlagGroup {
@@ -198,23 +171,11 @@ export function clientHasValueMismatchAcrossEnvironments(
 
 export function buildFlagVariant(
   context: FlagContext,
-  flagName: string,
   value: FlagValue | undefined,
-  rolledOutTimestamps: FullyRolledOutStorage,
-  now = new Date(),
 ): FlagVariant {
   const contextKey = getContextKey(context.client, context.environment);
   const present = value !== undefined;
   const group = present ? getFlagGroup(value) : 'other';
-  const isFullyRolledOut =
-    present && group === 'threshold' && isFullyRolledOutThresholdFlag(value);
-  const rolledOutSince = isFullyRolledOut
-    ? (rolledOutTimestamps[buildFullyRolledOutKey(contextKey, flagName)] ??
-      null)
-    : null;
-  const daysFullyRolledOut = rolledOutSince
-    ? getDaysBetween(new Date(rolledOutSince), now)
-    : null;
 
   return {
     context,
@@ -222,19 +183,12 @@ export function buildFlagVariant(
     value: present ? value : null,
     present,
     group,
-    isFullyRolledOut,
-    rolledOutSince,
-    daysFullyRolledOut,
-    isOver180Days:
-      daysFullyRolledOut !== null &&
-      daysFullyRolledOut >= FULLY_ROLLED_OUT_DAYS_THRESHOLD,
   };
 }
 
 export function groupFlagsByName(
   contextResults: ContextFlagsResult[],
-  rolledOutTimestamps: FullyRolledOutStorage,
-  now = new Date(),
+  metadata: FlagMetadataStorage = {},
 ): FlagByName[] {
   const flagNames = new Set<string>();
 
@@ -249,10 +203,7 @@ export function groupFlagsByName(
       const variants = contextResults.map((result) =>
         buildFlagVariant(
           result.context,
-          name,
           result.flags[name],
-          rolledOutTimestamps,
-          now,
         ),
       );
 
@@ -272,6 +223,7 @@ export function groupFlagsByName(
 
       return {
         name,
+        metadata: metadata[name] ?? null,
         variants,
         group,
         groups,
@@ -282,59 +234,6 @@ export function groupFlagsByName(
       };
     })
     .sort((left, right) => left.name.localeCompare(right.name));
-}
-
-export function groupFlags(
-  flags: Record<string, FlagValue>,
-  rolledOutTimestamps: FullyRolledOutStorage,
-  now = new Date(),
-): GroupedFlag[] {
-  return Object.entries(flags)
-    .map(([name, value]) => {
-      const group = getFlagGroup(value);
-      const isFullyRolledOut =
-        group === 'threshold' && isFullyRolledOutThresholdFlag(value);
-      const rolledOutSince = isFullyRolledOut
-        ? (rolledOutTimestamps[name] ?? null)
-        : null;
-      const daysFullyRolledOut = rolledOutSince
-        ? getDaysBetween(new Date(rolledOutSince), now)
-        : null;
-
-      return {
-        name,
-        value,
-        group,
-        isFullyRolledOut,
-        rolledOutSince,
-        daysFullyRolledOut,
-        isOver180Days:
-          daysFullyRolledOut !== null &&
-          daysFullyRolledOut >= FULLY_ROLLED_OUT_DAYS_THRESHOLD,
-      };
-    })
-    .sort((left, right) => left.name.localeCompare(right.name));
-}
-
-export function collectFullyRolledOutKeys(
-  contextResults: ContextFlagsResult[],
-): string[] {
-  const keys: string[] = [];
-
-  for (const result of contextResults) {
-    const contextKey = getContextKey(
-      result.context.client,
-      result.context.environment,
-    );
-
-    for (const [name, value] of Object.entries(result.flags)) {
-      if (isFullyRolledOutThresholdFlag(value)) {
-        keys.push(buildFullyRolledOutKey(contextKey, name));
-      }
-    }
-  }
-
-  return keys;
 }
 
 export function getDaysBetween(start: Date, end: Date): number {

@@ -7,10 +7,7 @@ A Next.js dashboard for viewing MetaMask feature flags from the client-config AP
 - Fetches flags from `https://client-config.api.cx.metamask.io/v1/flags`
 - Compares **mobile** and **extension** across **dev**, **prod**, and **test** (distribution: `main`)
 - Groups flags by name with types: **boolean**, **threshold** (array), **config** (object), **other**
-- Detects **fully rolled out** threshold flags where every array entry has `scope.value === 1`
-- Persists first-seen rollout timestamps in **Postgres** (Vercel Postgres)
-- Highlights how long each flag has been fully rolled out
-- Flags threshold rollouts older than **180 days** for cleanup review
+- Fetches LaunchDarkly metadata to label stale flags and reveal maintainer details
 
 ## Getting started
 
@@ -22,25 +19,20 @@ npm run dev
 
 Open [http://localhost:3000](http://localhost:3000).
 
-## Database setup
+## LaunchDarkly metadata
 
-Fully rolled out flag timestamps are stored in Postgres via `@vercel/postgres`, not the browser.
-
-1. Create a Postgres database (e.g. [Vercel Postgres / Neon](https://vercel.com/marketplace/category/storage))
-2. Set `POSTGRES_URL` in `.env.local` for local dev and in Vercel project environment variables for production
-3. The schema is created automatically on first request, or run manually:
+Set `LAUNCHDARKLY_API_KEY` to enable stale flag labels and maintainer details.
+The dashboard fetches LaunchDarkly flag metadata server-side and marks a flag as
+**stale** when the most recent environment `lastModified` timestamp is 180 days
+or older.
 
 ```bash
-psql "$POSTGRES_URL" -f db/schema.sql
+LAUNCHDARKLY_API_KEY="api-..."
+LAUNCHDARKLY_PROJECT_KEYS="metamask-client-config-api-mobile,metamask-client-config-api-extension"
 ```
 
-Table: `fully_rolled_out_flags`
-
-| Column | Description |
-|--------|-------------|
-| `context_key` | e.g. `mobile/prod` |
-| `flag_name` | Feature flag name |
-| `recorded_at` | First time the flag was observed fully rolled out |
+`LAUNCHDARKLY_PROJECT_KEYS` is optional and supports a comma-separated list.
+If omitted, the dashboard uses `metamask-client-config-api-mobile`.
 
 ## Scripts
 
@@ -57,9 +49,7 @@ npx vercel link --yes --project mobile-feature-flags-dashboard
 npx vercel deploy --prod --yes
 ```
 
-Add a Postgres storage integration (Neon via Vercel Marketplace) to the project and set `POSTGRES_URL` for rollout tracking in production.
-
-For local development after connecting Neon on Vercel:
+For local development after linking the Vercel project:
 
 ```bash
 npx vercel env pull .env.local

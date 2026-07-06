@@ -30,7 +30,8 @@ function buildFlagsApiUrl(
 export function FeatureFlagsDashboard() {
   const [flags, setFlags] = useState<FlagByName[]>([]);
   const [fetchedAt, setFetchedAt] = useState<string | null>(null);
-  const [rolloutTrackingEnabled, setRolloutTrackingEnabled] = useState(false);
+  const [metadataEnabled, setMetadataEnabled] = useState(false);
+  const [metadataError, setMetadataError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
@@ -41,6 +42,8 @@ export function FeatureFlagsDashboard() {
 
   const loadFlags = useCallback(
     async (isManualRefresh = false) => {
+      await Promise.resolve();
+
       if (isManualRefresh) {
         setIsRefreshing(true);
       } else {
@@ -59,9 +62,15 @@ export function FeatureFlagsDashboard() {
           throw new Error(payload.error ?? 'Failed to load feature flags');
         }
 
-        setFlags(groupFlagsByName(payload.contexts, payload.fullyRolledOut));
+        setFlags(
+          groupFlagsByName(
+            payload.contexts,
+            payload.metadata,
+          ),
+        );
         setFetchedAt(payload.fetchedAt);
-        setRolloutTrackingEnabled(payload.rolloutTrackingEnabled);
+        setMetadataEnabled(payload.metadataEnabled);
+        setMetadataError(payload.metadataError ?? null);
       } catch (loadError) {
         const message =
           loadError instanceof Error
@@ -78,7 +87,11 @@ export function FeatureFlagsDashboard() {
   );
 
   useEffect(() => {
-    void loadFlags();
+    const timeoutId = window.setTimeout(() => {
+      void loadFlags();
+    }, 0);
+
+    return () => window.clearTimeout(timeoutId);
   }, [loadFlags]);
 
   const contextCount = useMemo(
@@ -121,7 +134,8 @@ export function FeatureFlagsDashboard() {
       <Dashboard
         flags={flags}
         fetchedAt={fetchedAt}
-        rolloutTrackingEnabled={rolloutTrackingEnabled}
+        metadataEnabled={metadataEnabled}
+        metadataError={metadataError}
         selectedClients={selectedClients}
         selectedEnvironments={selectedEnvironments}
         onClientsChange={setSelectedClients}
