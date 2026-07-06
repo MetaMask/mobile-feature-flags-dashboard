@@ -2,15 +2,6 @@ export type FlagValue = unknown;
 
 export type RawFlagEntry = Record<string, FlagValue>;
 
-export type ThresholdVariant = {
-  name?: string;
-  scope?: {
-    type?: string;
-    value?: number;
-  };
-  value?: unknown;
-};
-
 export type FlagClient = 'mobile' | 'extension';
 export type FlagEnvironment = 'dev' | 'prod' | 'test';
 export type FlagDistribution = 'main';
@@ -31,14 +22,28 @@ export type FlagVariant = {
   value: FlagValue | null;
   present: boolean;
   group: FlagGroup;
-  isFullyRolledOut: boolean;
-  rolledOutSince: string | null;
-  daysFullyRolledOut: number | null;
-  isOver180Days: boolean;
+};
+
+export type FlagMaintainer = {
+  name: string;
+  email: string;
+};
+
+export type FlagMetadata = {
+  key: string;
+  name: string;
+  description: string;
+  maintainer: FlagMaintainer;
+  mostRecentUpdateAt: string | null;
+  mostRecentEnvironment: string | null;
+  daysSinceLastMaintained: number | null;
+  isStale: boolean;
+  projectKey: string;
 };
 
 export type FlagByName = {
   name: string;
+  metadata: FlagMetadata | null;
   variants: FlagVariant[];
   /** Primary type when consistent, otherwise mixed */
   group: FlagGroup | 'mixed';
@@ -52,24 +57,13 @@ export type FlagByName = {
   totalContexts: number;
 };
 
-/** @deprecated Use FlagByName for multi-context views */
-export type GroupedFlag = {
-  name: string;
-  value: FlagValue;
-  group: FlagGroup;
-  isFullyRolledOut: boolean;
-  rolledOutSince: string | null;
-  daysFullyRolledOut: number | null;
-  isOver180Days: boolean;
-};
-
 export type FlagsApiParams = {
   client: string;
   distribution: string;
   environment: string;
 };
 
-export type FullyRolledOutStorage = Record<string, string>;
+export type FlagMetadataStorage = Record<string, FlagMetadata>;
 
 export type ContextFlagsResult = {
   context: FlagContext;
@@ -83,7 +77,8 @@ export type FlagsMatrixResponse = {
   contexts: ContextFlagsResult[];
   fetchedAt: string;
   distribution: FlagDistribution;
-  fullyRolledOut: FullyRolledOutStorage;
-  rolloutTrackingEnabled: boolean;
+  metadata: FlagMetadataStorage;
+  metadataEnabled: boolean;
+  metadataError?: string;
   error?: string;
 };
